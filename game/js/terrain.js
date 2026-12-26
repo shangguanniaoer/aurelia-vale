@@ -130,6 +130,29 @@ function paintGround() {
   g.strokeStyle = 'rgba(90,60,35,.6)'; g.lineWidth = 3 * S;
   for (let x = 780; x < 1060; x += 42) { g.beginPath(); g.moveTo(x * S, 3400 * S); g.lineTo(x * S, 3590 * S); g.stroke(); }
 
+  // Sunflower farm field stripes, grand port concrete apron, canyon gorge.
+  for (let i = 0; i < 7; i++) {
+    g.fillStyle = i % 2 ? '#b7c45e' : '#9db354';
+    g.fillRect((2280 + i * 130) * S, 3120 * S, 130 * S, 420 * S);
+  }
+  g.fillStyle = '#b9b3a4'; g.fillRect(5300 * S, 3080 * S, 760 * S, 440 * S);
+  g.strokeStyle = 'rgba(90,85,70,.55)'; g.lineWidth = 3 * S;
+  for (let x = 5340; x < 6060; x += 90) { g.beginPath(); g.moveTo(x * S, 3080 * S); g.lineTo(x * S, 3520 * S); g.stroke(); }
+  g.fillStyle = '#8a4a2a';
+  g.beginPath(); g.ellipse(5480 * S, 2150 * S, 430 * S, 150 * S, 0.5, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#6e3517';
+  g.beginPath(); g.ellipse(5480 * S, 2150 * S, 360 * S, 105 * S, 0.5, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#4a9ec4';
+  g.beginPath(); g.ellipse(5480 * S, 2160 * S, 300 * S, 34 * S, 0.5, 0, Math.PI * 2); g.fill();
+  // Ash field darkening around the volcano, lava cracks.
+  const ash = g.createRadialGradient(5780 * S, 980 * S, 60, 5780 * S, 980 * S, 620 * S);
+  ash.addColorStop(0, 'rgba(52,40,38,.85)'); ash.addColorStop(1, 'rgba(52,40,38,0)');
+  g.fillStyle = ash; g.fillRect(5100 * S, 300 * S, 1300 * S, 1400 * S);
+  g.strokeStyle = 'rgba(255,110,40,.8)'; g.lineWidth = 5 * S; g.lineCap = 'round';
+  for (const [x1, y1, x2, y2] of [[5780, 1080, 5660, 1280], [5840, 1060, 5980, 1240], [5700, 900, 5520, 820]]) {
+    g.beginPath(); g.moveTo(x1 * S, y1 * S); g.lineTo(x2 * S, y2 * S); g.stroke();
+  }
+
   return c;
 }
 
@@ -157,6 +180,10 @@ function scatterProps() {
   scatter(120, 'rock', () => true);
   scatter(70, 'shroom', (x, y) => Math.hypot(x - 1880, y - 740) < 620);
   scatter(160, 'flowers', (x, y) => ['meadow', 'grove', 'heath'].includes(biomeAt(x, y).name));
+  scatter(70, 'palm', (x, y) => y > 3150 && y < SEA_Y - 30);
+  scatter(150, 'sunflower', (x, y) => x > 2280 && x < 3200 && y > 3120 && y < 3540);
+  scatter(60, 'obsidianrock', (x, y) => biomeAt(x, y).name === 'ashlands');
+  scatter(80, 'cactus', (x, y) => biomeAt(x, y).name === 'canyon');
   // Town lamps ring the plaza; road lamps mark the main junctions.
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
@@ -193,6 +220,19 @@ export const STRUCTURES = [
   { kind: 'boat', x: 1000, y: 3540, w: 130, h: 60 },
   { kind: 'stall', x: 1620, y: 2620, w: 100, h: 80 },
   { kind: 'stall', x: 1390, y: 2620, w: 100, h: 80 },
+  // v2 east and north landmarks.
+  { kind: 'volcano', x: 5780, y: 980, w: 520, h: 380 },
+  { kind: 'canyonbridge', x: 5480, y: 2150, w: 560, h: 220 },
+  { kind: 'crane', x: 5450, y: 3380, w: 120, h: 160 },
+  { kind: 'crane', x: 5900, y: 3360, w: 120, h: 160 },
+  { kind: 'warehouse', x: 5650, y: 3180, w: 300, h: 130, label: 'Grand Port Azure' },
+  { kind: 'observatory', x: 3720, y: 430, w: 170, h: 140 },
+  { kind: 'waterfall', x: 2780, y: 460, w: 260, h: 200 },
+  { kind: 'springs', x: 4780, y: 1120, w: 300, h: 200 },
+  { kind: 'barn', x: 2720, y: 3260, w: 190, h: 130, label: 'Sunflower Farm' },
+  { kind: 'wreck', x: 380, y: 2620, w: 220, h: 120 },
+  { kind: 'house', x: 5550, y: 1260, w: 130, h: 100, roof: '#8f3a2a', wall: '#efe6d8', label: 'Field Lab' },
+  { kind: 'house', x: 5320, y: 2320, w: 130, h: 100, roof: '#c96f3b', wall: '#f6ead2', label: 'Canyon Lodge' },
 ];
 
 export const groundCanvas = paintGround();
@@ -200,7 +240,7 @@ export const props = scatterProps();
 
 // Solid circles the player and cars slide around (structures + big trees).
 export const solids = [
-  ...STRUCTURES.filter((s) => !['stones', 'arch', 'ruins', 'boat'].includes(s.kind))
+  ...STRUCTURES.filter((s) => !['stones', 'arch', 'ruins', 'boat', 'volcano', 'canyonbridge', 'waterfall', 'springs', 'wreck'].includes(s.kind))
     .map((s) => ({ x: s.x, y: s.y, r: Math.min(s.w, s.h) * 0.42 })),
   ...props.filter((p) => ['pine', 'oak'].includes(p.kind)).map((p) => ({ x: p.x, y: p.y, r: 16 * p.s })),
 ];

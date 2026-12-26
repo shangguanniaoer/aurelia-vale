@@ -1,5 +1,6 @@
-// main.js — Aurelia Vale: an open world with 12 landmarks, 8 quest lines,
-// six drivable vehicles, a day/night cycle and passing rain. This file owns
+// main.js — Aurelia Vale: an open world with 20 landmarks, 12 quest lines,
+// ten drivable vehicles, 12 photo spots, 3 timed races, a day/night cycle
+// and passing rain. This file owns
 // the game loop, keyboard input, the camera and the screenshot presets;
 // the world, quests, rendering and HUD live in their own modules.
 
@@ -13,6 +14,7 @@ import { LANDMARKS } from './world-data.js';
 import { drawWorld, drawAtmosphere } from './render.js';
 import { drawHud, drawWorldMap, drawDialogue } from './hud.js';
 import { updateSky, drawRain, sky } from './weather.js';
+import { snapPhoto, raceInteract, updateActivities, nearestPhotoSpot, nearestRaceStart, raceState, photoFlash } from './activities.js';
 import { initAudio, sfx } from './audio.js';
 
 const canvas = document.getElementById('game');
@@ -35,11 +37,15 @@ function contextPrompt() {
   if (player.inVehicle) return `E — step out of the ${player.inVehicle.name} · Space — handbrake`;
   const npc = nearestNpc();
   const v = nearestVehicle();
+  const race = raceState.active ? null : nearestRaceStart();
+  const photo = nearestPhotoSpot();
   const npcD = npc ? Math.hypot(npc.x - player.x, npc.y - player.y) : Infinity;
   const vehD = v ? Math.hypot(v.x - player.x, v.y - player.y) : Infinity;
+  if (race) return `E — start the ${race.name} (par ${race.par}s)`;
   if (v && vehD < npcD) return `E — drive the ${v.name}`;
   if (npc) return `E — talk to ${npc.name}`;
   if (v) return `E — drive the ${v.name}`;
+  if (photo) return `F — snap 📷 ${photo.name}`;
   return null;
 }
 
@@ -53,6 +59,7 @@ function interact() {
   }
   if (player.inVehicle) { exitVehicle(); sfx.door(); return; }
   if (questInteract()) return;
+  if (raceInteract()) return;
   const npc = nearestNpc();
   const v = nearestVehicle();
   const npcD = npc ? Math.hypot(npc.x - player.x, npc.y - player.y) : Infinity;
@@ -79,6 +86,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') interact();
   else if (e.code === 'KeyM') { mapOpen = !mapOpen; dialogue = null; }
   else if (e.code === 'KeyQ') cycleTracked();
+  else if (e.code === 'KeyF') snapPhoto();
   else if (e.code === 'KeyH' && player.inVehicle) sfx.horn();
   else if (e.code === 'Escape') { mapOpen = false; dialogue = null; }
 });
@@ -113,6 +121,7 @@ function frame(nowMs) {
     updateNpcs(dt);
     updateQuests(dt, hooks);
     updateFishing();
+    updateActivities(dt, hooks);
     updateSky(dt);
   } else if (started) {
     updateSky(dt * 0.25);
@@ -126,6 +135,10 @@ function frame(nowMs) {
   drawWorld(g, cam, view, floatTexts);
   drawAtmosphere(g, cam, view);
   drawRain(g, view.w, view.h, dt);
+  if (photoFlash > 0) {
+    g.fillStyle = `rgba(255,255,255,${Math.min(0.85, photoFlash * 3)})`;
+    g.fillRect(0, 0, view.w, view.h);
+  }
   if (started) {
     drawHud(g, view, contextPrompt());
     if (mapOpen) drawWorldMap(g, view);
@@ -148,8 +161,8 @@ function applyShotPreset(name) {
     // Morning in Emberfall Town: character, car, quest giver, tracker, minimap.
     sky.time = 0.36;
     player.x = 1585; player.y = 2668;
-    accept('mail');
-    showToast('Quest accepted: The Morning Mail', 'Deliver a parcel to Harbor Docks', 60);
+    accept('postcards');
+    showToast('Quest accepted: Postcards of the Vale', 'Snap 3 photo spots with F (0/3)', 60);
   } else if (name === 'map') {
     // Late in a run: every landmark discovered, route to the next checkpoint.
     sky.time = 0.42;
@@ -158,21 +171,26 @@ function applyShotPreset(name) {
     accept('race');
     mapOpen = true;
   } else if (name === 'drive') {
-    // Golden hour, driving the coast road toward the lighthouse.
-    sky.time = 0.72;
-    discovered.add('harbor');
-    const v = vehicles[0];
-    v.x = 1380; v.y = 3345; v.angle = 3.05; v.speed = 270;
+    // Canyon Cup mid-race: Comet GT on the canyon road, timer running,
+    // checkpoint rings ahead, quest tracker and minimap route visible.
+    sky.time = 0.68;
+    discovered.add('canyon'); discovered.add('port');
+    const v = vehicles.find((x) => x.id === 'sport-town');
+    v.x = 5320; v.y = 1960; v.angle = 0.85; v.speed = 150;
     enterVehicle(v);
-    accept('beacons');
+    accept('grandprix');
+    raceState.active = { id: 'canyon-cup', name: 'Canyon Cup', par: 80, reward: 150,
+      checkpoints: [[5480, 2150], [5600, 2750], [5650, 3300], [5000, 3050], [4900, 2650], [5480, 2150]] };
+    raceState.next = 0;
+    raceState.startedAt = performance.now() / 1000 - 23.4;
+    showToast('🏁 Canyon Cup', 'Ring 1 of 6 · par 80s', 60);
   } else if (name === 'night') {
-    // Night at Frostpeak Shrine: lamps, prayer flags, snow, quest route.
-    sky.time = 0.02;
-    discovered.add('shrine');
-    player.x = 4360; player.y = 810;
-    accept('relic');
-    const st = questState.get('relic');
-    st.step = 2;
+    // Dusk at Ember Volcano: lava glow, smoke, obsidian quest tracked.
+    sky.time = 0.8;
+    discovered.add('volcano'); discovered.add('springs');
+    player.x = 5740; player.y = 1140;
+    accept('obsidian');
+    showToast('Quest accepted: Obsidian Hearts', 'Collect obsidian hearts on the volcano (0/4)', 60);
   }
   if (name) {
     started = true;

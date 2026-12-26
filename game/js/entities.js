@@ -1,5 +1,5 @@
 // entities.js — everything that moves: the player on foot (walk, sprint,
-// stamina), the six drivable vehicles (acceleration, steering, handbrake,
+// stamina), the ten drivable vehicles (acceleration, steering, handbrake,
 // off-road drag), and the valley folk who stroll or wait at their posts.
 
 import { WORLD, NPCS, VEHICLES } from './world-data.js';
@@ -62,6 +62,10 @@ const VEHICLE_TUNING = {
   truck: { top: 440, accel: 240, grip: 2.0 },
   jeep:  { top: 520, accel: 320, grip: 3.0 },
   buggy: { top: 640, accel: 420, grip: 3.4 },
+  sport: { top: 760, accel: 520, grip: 3.1 },
+  tractor: { top: 330, accel: 200, grip: 2.4 },
+  van:   { top: 500, accel: 290, grip: 2.3 },
+  snowcat: { top: 420, accel: 280, grip: 3.6 },
 };
 
 function updateDriving(dt, input) {

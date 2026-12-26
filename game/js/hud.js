@@ -2,7 +2,8 @@
 // the circular minimap with its gold route line, the full world map (M),
 // dialogue boxes, toasts and the context prompt.
 
-import { WORLD, LANDMARKS, BIOMES, LAKE, SEA_Y, ROADS } from './world-data.js';
+import { WORLD, LANDMARKS, BIOMES, LAKE, SEA_Y, ROADS, QUESTS, SHARDS, PHOTO_SPOTS, RACES } from './world-data.js';
+import { photosTaken, raceState, raceElapsed, raceTarget } from './activities.js';
 import { player, vehicles } from './entities.js';
 import {
   activeQuest, objectiveTarget, objectiveLabel, currentToast,
@@ -26,7 +27,7 @@ export function drawHud(g, view, prompt) {
   g.fillText(`Lv ${player.level}`, 32, 44);
   g.font = '19px Georgia'; g.fillStyle = '#fff8e6';
   g.fillText(`🪙 ${player.coins}`, 108, 44);
-  g.fillText(`✦ ${player.shards}/12`, 196, 44);
+  g.fillText(`✦ ${player.shards}/${SHARDS.length}`, 196, 44);
   g.fillText(clockLabel(), 256, 44);
   // XP and stamina bars.
   const xpNeed = player.level * 120;
@@ -58,7 +59,7 @@ export function drawHud(g, view, prompt) {
   } else {
     panel(g, 16, 112, 360, 62);
     g.font = 'bold 18px Georgia'; g.fillStyle = '#ffd75e';
-    g.fillText(summary.done === summary.total ? '★ All 8 quest lines complete!' : 'No quest tracked', 32, 140);
+    g.fillText(summary.done === summary.total ? `★ All ${QUESTS.length} quest lines complete!` : 'No quest tracked', 32, 140);
     g.font = '15px Georgia'; g.fillStyle = '#fff8e6';
     g.fillText(summary.done === summary.total
       ? 'The Vale is yours. Keep exploring!'
@@ -67,18 +68,33 @@ export function drawHud(g, view, prompt) {
 
   // Discovery counter, top centre.
   g.font = 'bold 17px Georgia'; g.textAlign = 'center';
-  const label = `🗺 ${discovered.size}/12 landmarks · ${summary.done}/8 quests`;
+  const label = `🗺 ${discovered.size}/${LANDMARKS.length} landmarks · ${summary.done}/${QUESTS.length} quests · 📷 ${photosTaken()}/${PHOTO_SPOTS.length}`;
   const tw = g.measureText(label).width + 34;
   panel(g, view.w / 2 - tw / 2, 14, tw, 38, 0.66);
   g.fillStyle = '#ffe9b0';
   g.fillText(label, view.w / 2, 39);
+
+  // Timed race panel, under the quest tracker.
+  if (raceState.active) {
+    const race = raceState.active;
+    const t = raceTarget();
+    const dist = t ? Math.round(Math.hypot(t.x - player.x, t.y - player.y) / 10) : 0;
+    panel(g, 16, 208, 360, 76);
+    g.textAlign = 'left';
+    g.font = 'bold 20px Georgia'; g.fillStyle = '#7fd4ff';
+    g.fillText(`🏁 ${race.name}`, 32, 238);
+    g.font = 'bold 26px Georgia'; g.fillStyle = '#fff8e6';
+    g.fillText(`${raceElapsed().toFixed(1)}s`, 32, 270);
+    g.font = '16px Georgia'; g.fillStyle = '#b9c9a8';
+    g.fillText(`ring ${raceState.next + 1}/${race.checkpoints.length} · ${dist} m · par ${race.par}s`, 150, 270);
+  }
 
   drawMinimap(g, view);
 
   // Controls reminder, bottom-left.
   g.font = '14.5px Georgia'; g.textAlign = 'left';
   g.fillStyle = 'rgba(255,248,230,.88)';
-  g.fillText('WASD move · Shift sprint · E talk / car · M map · Q quest · H horn', 18, view.h - 16);
+  g.fillText('WASD move · Shift sprint · E talk / car / race · F photo · M map · Q quest · H horn', 18, view.h - 16);
 
   // Context prompt, bottom centre.
   if (prompt) {
@@ -198,7 +214,7 @@ function drawMinimap(g, view) {
 export function drawWorldMap(g, view) {
   g.fillStyle = 'rgba(12,20,16,.72)';
   g.fillRect(0, 0, view.w, view.h);
-  const mw = 1000, mh = 588, mx = (view.w - mw) / 2, my = (view.h - mh) / 2 + 16;
+  const mw = 980, mh = 600, mx = (view.w - mw) / 2, my = (view.h - mh) / 2 + 16;
   panel(g, mx - 14, my - 14, mw + 28, mh + 28, 0.94);
   const sx = mw / WORLD.w, sy = mh / WORLD.h;
   const P = (x, y) => [mx + x * sx, my + y * sy];
@@ -243,9 +259,23 @@ export function drawWorldMap(g, view) {
     g.strokeStyle = 'rgba(40,50,30,.9)'; g.lineWidth = 2; g.stroke();
     g.font = '15px Georgia'; g.fillStyle = '#22301f';
     g.fillText(l.icon, px, py + 5);
-    g.font = 'bold 15.5px Georgia';
+    g.font = 'bold 13.5px Georgia';
     g.fillStyle = known ? '#1e2b1a' : 'rgba(30,43,26,.62)';
     g.fillText(known ? l.name : '· ? ·', px, py - 14);
+  }
+  // Photo spots and race start banners.
+  g.font = '15px Georgia'; g.textAlign = 'center';
+  for (const s of PHOTO_SPOTS) {
+    const [sx2, sy2] = P(s.x, s.y);
+    g.fillText('📷', sx2 + 13, sy2 + 16);
+  }
+  g.font = 'bold 14px Georgia';
+  for (const r of RACES) {
+    const [rx, ry] = P(r.x, r.y);
+    g.fillStyle = '#22262b';
+    g.beginPath(); g.arc(rx, ry, 10, 0, TAU); g.fill();
+    g.fillStyle = '#fff8e6'; g.fillText('🏁', rx, ry + 5);
+    g.fillStyle = '#1e2b1a'; g.fillText(r.name, rx, ry + 28);
   }
   // Player.
   const [px, py] = P(player.x, player.y);
@@ -257,7 +287,7 @@ export function drawWorldMap(g, view) {
 
   g.textAlign = 'left';
   g.font = 'bold 27px Georgia'; g.fillStyle = '#ffe9b0';
-  g.fillText('AURELIA VALE — 12 landmarks, 8 quest lines', mx + 4, my - 26);
+  g.fillText(`AURELIA VALE — ${LANDMARKS.length} landmarks, ${QUESTS.length} quest lines, ${PHOTO_SPOTS.length} photo spots, ${RACES.length} races`, mx + 4, my - 26);
   g.font = '16px Georgia'; g.fillStyle = '#fff8e6';
   const q = activeQuest();
   g.fillText(q ? `◆ ${q.title}: ${objectiveLabel()}` : 'No quest tracked — find a gold !', mx + 4, my + mh + 40);

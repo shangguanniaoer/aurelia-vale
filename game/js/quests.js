@@ -1,9 +1,9 @@
-// quests.js — the 8 quest lines as a small state machine: accept from a giver,
+// quests.js — the 12 quest lines as a small state machine: accept from a giver,
 // follow the tracked objective (the gold route on both maps), gather, fish,
 // light beacons, drive checkpoints, hand in, get paid. Also landmark
 // discovery and the free-roam coins and star shards.
 
-import { QUESTS, LANDMARKS, COINS, SHARDS, NPCS } from './world-data.js';
+import { QUESTS, LANDMARKS, COINS, SHARDS, NPCS, PHOTO_SPOTS } from './world-data.js';
 import { player, gainXp } from './entities.js';
 import { sfx } from './audio.js';
 
@@ -48,6 +48,14 @@ export function objectiveTarget() {
   const step = q.steps[st.step];
   if (!step) return null;
   if (step.type === 'talk') { const n = npcPos(step.npc); return { x: n.x, y: n.y, label: n.name }; }
+  if (step.type === 'photo') {
+    let best = PHOTO_SPOTS[0], bestD = Infinity;
+    for (const s of PHOTO_SPOTS) {
+      const d = Math.hypot(s.x - player.x, s.y - player.y);
+      if (d < bestD) { best = s; bestD = d; }
+    }
+    return { x: best.x, y: best.y, label: `📷 ${best.name}` };
+  }
   if (step.spots) {
     const spot = step.spots[st.got] || step.spots[step.spots.length - 1];
     return { x: spot[0], y: spot[1], label: step.label };
@@ -64,7 +72,7 @@ export function objectiveLabel() {
   return step.label.replace(/\(\d+\/(\d+)\)/, `(${st.got}/$1)`);
 }
 
-function completeStep(q, st) {
+export function completeQuestStep(q, st) {
   st.step += 1; st.got = 0;
   if (st.step >= q.steps.length) {
     st.stage = 'done';
@@ -99,7 +107,9 @@ export function talkTo(npc) {
   }
   const lines = {
     baker: 'Fresh ember rolls at dawn. Mind the fountain, Pip races around it.',
-    kid: 'I counted twelve landmarks on the map. Have you found them all?',
+    kid: 'I counted twenty landmarks on the map. Have you found them all?',
+    farmer: 'Sunflowers, photo spots and a tractor that never breaks. Best farm in the Vale!',
+    astronomer: 'Come back at dusk — the observatory dome opens and the stars fall like snow.',
     elder: 'Roads first, shortcuts later. That is how the Vale teaches you.',
     sailor: 'Wind smells of rain. Or is that the fish? Either way, tie your boat.',
   };
@@ -115,7 +125,7 @@ export function resolveDialogue(dlg) {
     sfx.questStart();
     showToast(`Quest accepted: ${dlg.quest.title}`, dlg.quest.steps[0].label, 4.5);
   } else if (dlg.action === 'handin') {
-    completeStep(dlg.quest, st);
+    completeQuestStep(dlg.quest, st);
   }
 }
 
@@ -127,7 +137,7 @@ export function updateQuests(dt, hooks) {
       discovered.add(l.id);
       sfx.discover();
       gainXp(35, (lv) => { sfx.levelUp(); showToast(`Level ${lv}!`, 'The valley knows your name a little better.'); });
-      showToast(`Discovered: ${l.name}`, `${l.blurb}  (${discovered.size}/12 landmarks)`, 5);
+      showToast(`Discovered: ${l.name}`, `${l.blurb}  (${discovered.size}/${LANDMARKS.length} landmarks)`, 5);
     }
   }
   // Coins and shards.
@@ -151,14 +161,14 @@ export function updateQuests(dt, hooks) {
   const step = q.steps[st.step];
   if (!step) return;
   if (step.type === 'goto' && Math.hypot(player.x - step.x, player.y - step.y) < 95) {
-    completeStep(q, st);
+    completeQuestStep(q, st);
   } else if (step.type === 'gather' || step.type === 'checkpoints') {
     const spot = step.spots[st.got];
     if (spot && Math.hypot(player.x - spot[0], player.y - spot[1]) < (step.type === 'checkpoints' ? 85 : 58)) {
       st.got += 1;
       sfx.pickup();
       hooks.floatText(spot[0], spot[1] - 46, `${st.got}/${step.spots.length}`, '#ffe9b0');
-      if (st.got >= step.spots.length) completeStep(q, st);
+      if (st.got >= step.spots.length) completeQuestStep(q, st);
       else showToast(q.title, objectiveLabel(), 2.4);
     }
   }
@@ -178,7 +188,7 @@ export function questInteract() {
     if (spot && Math.hypot(player.x - spot[0], player.y - spot[1]) < 95) {
       st.got += 1; sfx.pickup();
       showToast('Beacon lit', `${st.got} of ${step.spots.length} flames along the shore.`, 3);
-      if (st.got >= step.spots.length) completeStep(q, st);
+      if (st.got >= step.spots.length) completeQuestStep(q, st);
       return true;
     }
   }
@@ -193,7 +203,7 @@ export function questInteract() {
       fishing.waiting = false;
       st.got += 1; sfx.splash();
       showToast('Caught a lake trout!', `${st.got} of ${step.need} in the basket.`, 3);
-      if (st.got >= step.need) completeStep(q, st);
+      if (st.got >= step.need) completeQuestStep(q, st);
     } else {
       fishing.waiting = false;
       showToast('Too soon', 'The trout slipped away. Cast again with E.', 2.6);

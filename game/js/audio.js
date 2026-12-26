@@ -33,6 +33,7 @@ export const sfx = {
   door() { tone(180, 0.1, 'square', 0.07, 120); },
   horn() { tone(392, 0.28, 'sawtooth', 0.06); tone(494, 0.28, 'sawtooth', 0.05); },
   levelUp() { [659, 784, 988, 1319].forEach((f, i) => tone(f, 0.28, 'square', 0.05, null, i * 0.1)); },
+  shutter() { tone(2400, 0.04, 'square', 0.07); tone(1200, 0.07, 'square', 0.06, null, 0.06); },
 };
 
 // The engine is one sawtooth whose pitch follows the car's speed.
